@@ -15,6 +15,42 @@ public sealed class GuardTests : IDisposable
     private static string Chat(string prompt, string answer) => JsonSerializer.Serialize(new { messages = new[] { new { role = "user", content = prompt }, new { role = "assistant", content = answer } } });
 
     [Fact]
+    public void RepeatedConflictingAnswerPointsToItsOwnFirstLine()
+    {
+        var path = FileOf(Chat("question", "yes"), Chat("question", "no"), Chat("question", " no "));
+        var result = DatasetGuard.Check(path);
+        Assert.Collection(result.Diagnostics,
+            conflict => Assert.Equal(("TSG004", 2, (int?)1), (conflict.Code, conflict.Line, conflict.RelatedLine)),
+            duplicate => Assert.Equal(("TSG003", 3, (int?)2), (duplicate.Code, duplicate.Line, duplicate.RelatedLine)));
+        var preview = DatasetDeduplicator.Preview(path);
+        Assert.False(preview.CanExport);
+        Assert.Equal(2, Assert.Single(preview.Duplicates).KeptLine);
+    }
+
+    [Fact]
+    public void MalformedUtf8IsAnInputErrorWithoutAReport()
+    {
+        var path = FileOf(Chat("secret", "answer"));
+        var bytes = File.ReadAllBytes(path);
+        bytes[Array.IndexOf(bytes, (byte)'s')] = 0xff;
+        File.WriteAllBytes(path, bytes);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(2, Application.Run(["check", "--train", path], output, error));
+        Assert.Empty(output.ToString());
+        Assert.DoesNotContain("secret", error.ToString());
+    }
+
+    [Fact]
+    public void UnpairedEscapeInMetadataKeyProducesASafeFinding()
+    {
+        var path = FileOf("""{"messages":[],"nested":{"\uD800":"private"}}""");
+        var result = DatasetGuard.Check(path);
+        Assert.Equal("TSG001", Assert.Single(result.Diagnostics).Code);
+        Assert.DoesNotContain("private", JsonSerializer.Serialize(result));
+    }
+
+    [Fact]
     public void DistinctDataPasses()
     {
         var report = DatasetGuard.Check(FileOf(Chat("one", "a")), FileOf(Chat("two", "b")));

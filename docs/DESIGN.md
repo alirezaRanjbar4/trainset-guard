@@ -19,7 +19,7 @@ TrainSet Guard prepares local text-only chat JSONL for review. Its bounded first
 
 Normalize message content with Unicode NFKC, trimming and collapsed whitespace; preserve case. The prompt digest is SHA-256 over the serialized normalized message sequence excluding only the final assistant answer. Roles, initial system instructions and prior turns remain part of prompt identity. The normalized final answer has a separate SHA-256 digest. Extra metadata does not affect either identity.
 
-`check` compares each prompt against its first answer within a file and against the supplied training prompts for leakage. Deduplication also maps each distinct `(prompt, answer)` pair to its first physical line. Thus an exact repetition of a conflicting answer can count as a duplicate while the whole prompt group remains unexportable. Different answers are flagged for review; no rule automatically selects the correct answer.
+Both `check` and deduplication track the first line for each normalized prompt and each distinct `(prompt, answer)` pair. For answers A, B, B to one prompt, line 2 conflicts with line 1 and line 3 repeats line 2. Leakage is checked independently against the supplied training prompts. Thus an exact repetition of a conflicting answer can count as a duplicate while the whole prompt group remains unexportable. Different answers are flagged for review; no rule automatically selects the correct answer.
 
 The policy detects normalized exact identities, not paraphrases or shared-entity leakage. Different system instructions produce different prompts. Fingerprints are identifiers for this policy, not proof that a dataset is independent or free of private information.
 

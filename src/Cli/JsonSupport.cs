@@ -3,6 +3,9 @@ namespace Tooling;
 
 internal static class JsonSupport
 {
+    public static StreamReader OpenUtf8(Stream input) =>
+        new(input, new System.Text.UTF8Encoding(true, true), detectEncodingFromByteOrderMarks: false);
+
     public static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -12,12 +15,15 @@ internal static class JsonSupport
     public static T Parse<T>(string json) where T : class
     {
         using var doc = JsonDocument.Parse(json);
-        CheckDuplicateProperties(doc.RootElement);
+        try { CheckDuplicateProperties(doc.RootElement); }
+        catch (InvalidOperationException ex) { throw new JsonException("Invalid Unicode escape in JSON.", ex); }
         return doc.RootElement.Deserialize<T>(Options) ?? throw new JsonException();
     }
     private static void CheckDuplicateProperties(JsonElement value)
     {
-        if (value.ValueKind == JsonValueKind.Object)
+        if (value.ValueKind == JsonValueKind.String)
+            _ = value.GetString();
+        else if (value.ValueKind == JsonValueKind.Object)
         {
             var keys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in value.EnumerateObject())
@@ -33,7 +39,8 @@ internal static class JsonSupport
     {
         var rows = new List<T>();
         var lineNumber = 0;
-        foreach (var line in File.ReadLines(path))
+        using var reader = OpenUtf8(File.OpenRead(path));
+        while (reader.ReadLine() is { } line)
         {
             lineNumber++;
             try { rows.Add(Parse<T>(line)); }

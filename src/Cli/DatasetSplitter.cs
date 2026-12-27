@@ -27,7 +27,7 @@ public static class DatasetSplitter
         var source = File.ReadAllBytes(input);
         var rows = new List<Row>();
         var groups = new Dictionary<string, (string Answer, int FirstLine)>(StringComparer.Ordinal);
-        using (var reader = new StreamReader(new MemoryStream(source), new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true))
+        using (var reader = JsonSupport.OpenUtf8(new MemoryStream(source)))
         {
             while (reader.ReadLine() is { } line)
             {
