@@ -16,12 +16,10 @@ public sealed record DatasetReport(int TrainRows, int ValidationRows, int ValidE
 
 public static partial class DatasetGuard
 {
-    private sealed record Seen(string AnswerHash, int Line);
-
     public static DatasetReport Check(string trainPath, string? validationPath = null)
     {
         var findings = new List<Finding>();
-        var training = new Dictionary<string, Seen>(StringComparer.Ordinal);
+        var training = new Dictionary<string, int>(StringComparer.Ordinal);
         var trainRows = 0;
         var validationRows = 0;
         var valid = 0;
@@ -30,9 +28,11 @@ public static partial class DatasetGuard
             Read(validationPath, new(StringComparer.Ordinal), training, ref validationRows);
         return new(trainRows, validationRows, valid, findings);
 
-        void Read(string path, Dictionary<string, Seen> seen, Dictionary<string, Seen>? previous, ref int rows)
+        void Read(string path, Dictionary<string, int> seen, Dictionary<string, int>? previous, ref int rows)
         {
-            foreach (var line in File.ReadLines(path))
+            var pairs = new Dictionary<(string Prompt, string Answer), int>();
+            using var reader = JsonSupport.OpenUtf8(File.OpenRead(path));
+            while (reader.ReadLine() is { } line)
             {
                 rows++;
                 ChatExample example;
@@ -50,13 +50,17 @@ public static partial class DatasetGuard
                 }
                 valid++;
                 var (promptHash, answerHash) = Fingerprints(example);
-                if (seen.TryGetValue(promptHash, out var first))
-                    findings.Add(new(first.AnswerHash == answerHash ? "TSG003" : "TSG004", path, rows, first.Line,
-                        first.AnswerHash == answerHash ? "Duplicate normalized prompt and answer." : "Same normalized prompt has a conflicting final answer."));
+                var pair = (promptHash, answerHash);
+                if (pairs.TryGetValue(pair, out var firstPair))
+                    findings.Add(new("TSG003", path, rows, firstPair, "Duplicate normalized prompt and answer."));
                 else
-                    seen.Add(promptHash, new(answerHash, rows));
+                {
+                    pairs.Add(pair, rows);
+                    if (!seen.TryAdd(promptHash, rows))
+                        findings.Add(new("TSG004", path, rows, seen[promptHash], "Same normalized prompt has a conflicting final answer."));
+                }
                 if (previous is not null && previous.TryGetValue(promptHash, out var leaked))
-                    findings.Add(new("TSG005", path, rows, leaked.Line, "Prompt also occurs in the training file; validation leakage."));
+                    findings.Add(new("TSG005", path, rows, leaked, "Prompt also occurs in the training file; validation leakage."));
             }
             if (rows == 0)
                 findings.Add(new("TSG006", path, 0, null, "Dataset is empty."));

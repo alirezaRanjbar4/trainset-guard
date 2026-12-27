@@ -31,6 +31,8 @@ One complete JSON object per line:
 {"messages":[{"role":"user","content":"How do I reset my password?"},{"role":"assistant","content":"Use the password reset link."}]}
 ```
 
+Use UTF-8 JSONL with an optional UTF-8 BOM. On the main branch, invalid byte sequences cause exit 2. A malformed Unicode escape in a JSON record produces a data finding during inspection. For one prompt with answers A, B, B, `check` reports a conflict at line 2 and a duplicate at line 3 pointing to line 2. The conflict still blocks export.
+
 The supported format is **text-only chat**: an optional initial `system` message, followed by alternating `user` and `assistant` messages, ending in `assistant`. Content must be a nonblank string. Multiple turns and extra metadata properties are allowed. Duplicate JSON property names are rejected.
 
 Tool calls, multimodal content, developer roles, and provider-specific limits are outside v0.3.1. Passing these checks does not guarantee that a provider will accept the data. For example, OpenAI documents additional [fine-tuning format requirements](https://developers.openai.com/api/docs/guides/supervised-fine-tuning).

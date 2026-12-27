@@ -73,7 +73,7 @@ public static class DatasetDeduplicator
         var conflicts = new HashSet<string>(StringComparer.Ordinal);
         var total = 0;
         var valid = 0;
-        using var reader = new StreamReader(new MemoryStream(source), new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
+        using var reader = JsonSupport.OpenUtf8(new MemoryStream(source));
         while (reader.ReadLine() is { } line)
         {
             total++;
